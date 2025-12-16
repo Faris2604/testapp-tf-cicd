@@ -1,0 +1,77 @@
+pipeline {
+  agent any
+
+  environment {
+    AWS_REGION = 'ap-south-1'
+    PROJECT_NAME = 'testapp'
+
+    FRONTEND_ECR = 'xxxxxxxx.dkr.ecr.ap-south-1.amazonaws.com/frontend'
+    BACKEND_ECR  = 'xxxxxxxx.dkr.ecr.ap-south-1.amazonaws.com/backend'
+  }
+
+  options {
+    timestamps()
+    disableConcurrentBuilds()
+  }
+
+  stages {
+
+    stage('Checkout') {
+      steps {
+        checkout scm
+      }
+    }
+
+    stage('Build Frontend Image') {
+      steps {
+        sh 'bash scripts/build_frontend.sh'
+      }
+    }
+
+    stage('Build Backend Image') {
+      steps {
+        sh 'bash scripts/build_backend.sh'
+      }
+    }
+
+    stage('Terraform Init') {
+      steps {
+        sh '''
+          cd terraform-ecs-webapp
+          terraform init
+        '''
+      }
+    }
+
+    stage('Terraform Plan') {
+      steps {
+        sh '''
+          cd terraform-ecs-webapp
+          terraform plan \
+            -var frontend_image=$FRONTEND_ECR:latest \
+            -var backend_image=$BACKEND_ECR:latest
+        '''
+      }
+    }
+
+    stage('Terraform Apply') {
+      steps {
+        sh '''
+          cd terraform-ecs-webapp
+          terraform apply -auto-approve \
+            -var frontend_image=$FRONTEND_ECR:latest \
+            -var backend_image=$BACKEND_ECR:latest
+        '''
+      }
+    }
+  }
+
+  post {
+    success {
+      echo 'Deployment completed successfully'
+    }
+    failure {
+      echo 'Deployment failed'
+    }
+  }
+}
